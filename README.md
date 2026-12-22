@@ -42,8 +42,8 @@ flowchart LR
 1. Скачай проект и поставь библиотеки:
 
    ```bash
-   git clone https://github.com/izzipizzy/glm-vast.git
-   cd glm-vast
+   git clone https://github.com/izzipizzy/uncensored.git
+   cd uncensored
    uv venv --python 3.13
    uv pip install vastai==1.15.1 requests
    ```
