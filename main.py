@@ -112,6 +112,25 @@ def country(row):
     return (row.get('geolocation') or '').rsplit(',', 1)[-1].strip() or '?'
 
 
+# Поиск Vast.ai различает регистр: RTX 5070 Ti найдёт, RTX 5070 TI — нет. Карты не из списка ищем как написано.
+GPUS = '''A100 PCIE, A100 SXM4, CMP 170HX, GB10, H100 NVL, H100 PCIE, H100 SXM, H200, H200 NVL, L40, L40S, RTX 3060,
+RTX 3060 Ti, RTX 3070, RTX 3070 Ti, RTX 3080, RTX 3080 Ti, RTX 3090, RTX 4060, RTX 4060 Ti, RTX 4070 Ti, RTX 4070S,
+RTX 4070S Ti, RTX 4080, RTX 4080S, RTX 4090, RTX 4090D, RTX 5060, RTX 5060 Ti, RTX 5070, RTX 5070 Ti, RTX 5080, RTX 5090,
+RTX 6000Ada, RTX 6000D, RTX A4000, RTX A4500, RTX A6000, RTX PRO 4000, RTX PRO 4500, RTX PRO 5000, RTX PRO 6000 Max-Q,
+RTX PRO 6000 S, RTX PRO 6000 WS'''.replace('\n', ' ').split(', ')
+
+
+def gpu_names(text):
+    def short(name):
+        return re.sub(r'[^a-z0-9]|nvidia|geforce|rtx|cmp', '', name.lower())
+    if not re.fullmatch(r'[A-Za-z0-9 _-]+', text) or not short(text):
+        raise argparse.ArgumentTypeError('укажи видеокарту, например "5070 ti" или 5090')
+    exact = [g for g in GPUS if short(g) == short(text)]
+    # Неполное имя вроде a100 означает все его варианты, но 5070 — это не 5070 Ti.
+    return exact or [g for g in GPUS if short(g.rsplit(' ', 1)[0]) == short(text)] or [' '.join(
+        {'rtx': 'RTX', 'ti': 'Ti'}.get(w.lower(), w) for w in text.replace('_', ' ').split())]
+
+
 def query(model, max_price):
     return (f"verified=true rentable=true rented=false gpu_total_ram>={model['min_vram_gb']} "
             f"cpu_ram>={model['min_ram_gb']} inet_down>=500 disk_space>={disk_gb(model)} cuda_vers>=12.8 "
@@ -173,10 +192,12 @@ def estimate(row, hours, model):
     return row['dph_total'] * hours + (size_gb(model) + 13) * row['inet_down_cost'] + row['inet_up_cost']
 
 
-def offers(hours, model, max_price, sort='speed', offer=None):
+def offers(hours, model, max_price, sort='speed', offer=None, gpus=None):
     # Vast.ai отдаёт не больше 64 офферов за запрос, и набор каждый раз разный.
     # Поэтому список собираем из трёх порядков, а один оффер ищем по номеру.
     text, orders = query(model, max_price), ['gpu_mem_bw-', 'dph_total', 'gpu_total_ram-']
+    if gpus:
+        text += f" gpu_name in [{','.join(g.replace(' ', '_') for g in gpus)}]"
     if offer is not None:
         # Поле id поиск не понимает, номер оффера лежит в ask_contract_id.
         text, orders = f'{text} ask_contract_id={offer}', orders[:1]
@@ -470,6 +491,8 @@ def main():
         if name == 'offers':
             cmd.add_argument('--sort', choices=['speed', 'price', 'vram'], default='speed',
                              help='сверху: быстрые, дешёвые с трафиком или с большей видеопамятью; по умолчанию speed')
+            cmd.add_argument('--gpu', type=gpu_names, metavar='КАРТА',
+                             help='только эта видеокарта, например "5070 ti" или 5090; по умолчанию любая')
         if name == 'chat':
             cmd.add_argument('--port', type=port_number, help=f'порт на этом компьютере, иначе первый свободный от {PORT}')
         if name == 'search':
@@ -495,7 +518,9 @@ def main():
     elif a.cmd == 'offers':
         hours, model = TERMS[a.term], with_context(a.model, a.context)
         check_term(a.model, hours)
-        display(offers(hours, model, a.max_price, a.sort)[:15], hours, model)
+        if a.gpu:
+            print('Видеокарта:', ', '.join(a.gpu))
+        display(offers(hours, model, a.max_price, a.sort, gpus=a.gpu)[:15], hours, model)
         print('ток/с — грубая оценка для короткого диалога, на длинном медленнее.')
     elif a.cmd == 'rent':
         check_term(a.model, TERMS[a.term])
