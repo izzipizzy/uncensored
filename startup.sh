@@ -90,6 +90,34 @@ if [ "__ENGINE__" = strata ]; then
   fi
   exit
 fi
+if [ "__ENGINE__" = basalt ]; then
+  # Basalt runs only on Blackwell cards (RTX 50xx) and needs cuBLAS from CUDA 13, which this image lacks.
+  ulimit -l unlimited 2>/dev/null || true
+  echo "$(date -u) Installing Basalt"
+  get() { curl -fsSL --retry 5 -o "/tmp/${1##*/}" "$1" && echo "$2  /tmp/${1##*/}" | sha256sum -c; }
+  get https://github.com/jesdga95/basalt/releases/download/v0.10.0/basalt-v0.10.0-linux-x64.tar.gz 9770620da927d1cb6e6d3e0a5235f04f3cd12d49457ae837060ded0833251392
+  get https://github.com/astral-sh/uv/releases/download/0.13.7/uv-x86_64-unknown-linux-gnu.tar.gz c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83
+  mkdir -p /opt/basalt /opt/uv
+  tar xzf /tmp/basalt-v0.10.0-linux-x64.tar.gz -C /opt/basalt --strip-components 1
+  tar xzf /tmp/uv-x86_64-unknown-linux-gnu.tar.gz -C /opt/uv --strip-components 1
+  cd /opt/basalt
+  /opt/uv/uv sync --locked
+  echo 'nvidia-cublas==13.8.2.12 --hash=sha256:21721774d8e7044debec3034ecc1a8cd22e173eb6dae5d7f5f8a014852382894' > /tmp/cublas.txt
+  /opt/uv/uv pip install --no-deps --require-hashes -r /tmp/cublas.txt
+  cublas=$(find .venv/ -name libcublas.so.13 | head -n 1)
+  export LD_LIBRARY_PATH="$PWD/${cublas%/*}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  bin/basalt doctor || true
+  # The page answers before the model is loaded, so report readiness separately.
+  (until curl -s -m 5 http://127.0.0.1:__PORT__/health | grep -Eq '"loaded": *true'; do sleep 2; done; echo "$(date -u) Basalt is ready") &
+  waiter=$!
+  echo "$(date -u) Starting Basalt"
+  serve() { bin/basalt serve --model "/workspace/weights/$first" --alias __ALIAS__ --host 127.0.0.1 --port __PORT__ --gpu 0 --max-context __CONTEXT__ --kv int8 --vision dynamic "$@"; }
+  # Locking the n-gram table in RAM is faster but a container may forbid it.
+  serve --ple-io ram || { echo "$(date -u) Stopped. Trying without the table in RAM."; serve --ple-io direct; } || true
+  kill "$waiter" 2>/dev/null || true
+  echo "$(date -u) Basalt stopped. The machine is still paid for: destroy it or wait for the timer."
+  exit
+fi
 # Vast.ai replaces LD_LIBRARY_PATH, and the server then cannot find its own libraries in /app.
 export LD_LIBRARY_PATH="/app${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 serve() { /app/llama-server -m "$first" ${mmproj:+--mmproj "$mmproj"} --host 127.0.0.1 --port __PORT__ --fit on -c __CONTEXT__ -np 1 --alias __ALIAS__ "$@"; }

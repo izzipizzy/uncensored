@@ -77,6 +77,16 @@ def disk_gb(model):
     return math.ceil(size_gb(model)) + 38 + model.get('extra_disk_gb', 0)
 
 
+def bandwidth(text):
+    try:
+        value = float(text)
+    except ValueError:
+        value = 0
+    if not 0 < value < 1000:
+        raise argparse.ArgumentTypeError('нужно число ГБ/с, например 40')
+    return value
+
+
 def price(text):
     value = float(text)
     if not 0 < value < math.inf:
@@ -135,7 +145,7 @@ def query(model, max_price):
     return (f"verified=true rentable=true rented=false gpu_total_ram>={model['min_vram_gb']} "
             f"cpu_ram>={model['min_ram_gb']} inet_down>=500 disk_space>={disk_gb(model)} cuda_vers>=12.8 "
             f"geolocation notin [{','.join(EXCLUDED)}] "
-            f'dph_total<={max_price:g} cpu_arch=amd64 compute_cap>=750 reliability>=0.97')
+            f'dph_total<={max_price:g} cpu_arch=amd64 compute_cap>=750 reliability>=0.97 {model.get("search", "")}').strip()
 
 
 def key():
@@ -192,12 +202,14 @@ def estimate(row, hours, model):
     return row['dph_total'] * hours + (size_gb(model) + 13) * row['inet_down_cost'] + row['inet_up_cost']
 
 
-def offers(hours, model, max_price, sort='speed', offer=None, gpus=None):
+def offers(hours, model, max_price, sort='speed', offer=None, gpus=None, pcie=None):
     # Vast.ai отдаёт не больше 64 офферов за запрос, и набор каждый раз разный.
     # Поэтому список собираем из трёх порядков, а один оффер ищем по номеру.
     text, orders = query(model, max_price), ['gpu_mem_bw-', 'dph_total', 'gpu_total_ram-']
     if gpus:
         text += f" gpu_name in [{','.join(g.replace(' ', '_') for g in gpus)}]"
+    if pcie:
+        text += f' pcie_bw>={pcie:g}'
     if offer is not None:
         # Поле id поиск не понимает, номер оффера лежит в ask_contract_id.
         text, orders = f'{text} ask_contract_id={offer}', orders[:1]
@@ -224,11 +236,11 @@ def offers(hours, model, max_price, sort='speed', offer=None, gpus=None):
 
 def display(rows, hours, model):
     print(f'{model["name"]} · {term(hours)} · контекст {model["context"] // 1024}k · GPU + RAM · итог с оценкой трафика')
-    print('Оффер     GPU                      VRAM   RAM  Страна  Мбит/с  $/ч    ~$итог  ~ток/с')
+    print('Оффер     GPU                      VRAM   RAM  Страна  Мбит/с  Обмен  $/ч    ~$итог  ~ток/с')
     for r in rows:
         gpu = f"{r['num_gpus']}× {r['gpu_name']}"
         print(f"{r['id']:<10}{gpu:<25}{r['gpu_total_ram']/1024:4.0f} {r['cpu_ram']/1024:5.0f}  {country(r):<6}"
-              f" {r['inet_down']:8.0f}  {r['dph_total']:.3f}  {estimate(r, hours, model):.3f}   {speed(r, model)}")
+              f" {r['inet_down']:8.0f}  {r.get('pcie_bw') or 0:5.1f}  {r['dph_total']:.3f}  {estimate(r, hours, model):.3f}   {speed(r, model)}")
     if not rows:
         print('Подходящих предложений сейчас нет.')
 
@@ -493,6 +505,8 @@ def main():
                              help='сверху: быстрые, дешёвые с трафиком или с большей видеопамятью; по умолчанию speed')
             cmd.add_argument('--gpu', type=gpu_names, metavar='КАРТА',
                              help='только эта видеокарта, например "5070 ti" или 5090; по умолчанию любая')
+            cmd.add_argument('--pcie', type=bandwidth, metavar='ГБ/С',
+                             help='обмен видеокарты с обычной памятью не медленнее, например 40; по умолчанию любой')
         if name == 'chat':
             cmd.add_argument('--port', type=port_number, help=f'порт на этом компьютере, иначе первый свободный от {PORT}')
         if name == 'search':
@@ -520,8 +534,9 @@ def main():
         check_term(a.model, hours)
         if a.gpu:
             print('Видеокарта:', ', '.join(a.gpu))
-        display(offers(hours, model, a.max_price, a.sort, gpus=a.gpu)[:15], hours, model)
+        display(offers(hours, model, a.max_price, a.sort, gpus=a.gpu, pcie=a.pcie)[:15], hours, model)
         print('ток/с — грубая оценка для короткого диалога, на длинном медленнее.')
+        print('Обмен — ГБ/с между видеокартой и обычной памятью. Важен, если модель не помещается в видеопамять.')
     elif a.cmd == 'rent':
         check_term(a.model, TERMS[a.term])
         rent(a.id, TERMS[a.term], a.model, a.max_price, a.context)

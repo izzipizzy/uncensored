@@ -93,6 +93,31 @@
         0.9
       ]
     },
+    "basalt": {
+      "name": "Qwen4-35B-A3B SC117 abliterated, Basalt",
+      "note": "та же модель через Basalt; только RTX 50xx, на машине ещё не проверена",
+      "repo": "SC117/Qwen4-35B-A3B-abliterated-Basalt",
+      "revision": "d058455920332244d3c82aafba8640d805dbbeef",
+      "files": [
+        {
+          "path": "Qwen4-35B-A3B-abliterated-NVFP4.basalt",
+          "size": 34384266513
+        }
+      ],
+      "engine": "basalt",
+      "max_context": 262144,
+      "context_gb": 1.4,
+      "output": 8192,
+      "min_vram_gb": 15,
+      "min_ram_gb": 45,
+      "gpu_gb": 14.0,
+      "active_gb": 3.0,
+      "speed_factor": [
+        0.35,
+        0.9
+      ],
+      "search": "compute_cap=1200 num_gpus=1 cuda_vers>=13.0"
+    },
     "glm": {
       "name": "GLM-5.3 Flash Huihui abliterated",
       "note": "самая большая, сильно сжата",
