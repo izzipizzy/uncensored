@@ -1,8 +1,8 @@
 {
-  "model": "vast-glm/glm-5.3-flash",
-  "small_model": "vast-glm/glm-5.3-flash",
+  "model": "vast-uncensored/glm-5.3-flash",
+  "small_model": "vast-uncensored/glm-5.3-flash",
   "provider": {
-    "vast-glm": {
+    "vast-uncensored": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "Vast.ai via SSH",
       "options": {

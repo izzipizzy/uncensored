@@ -30,7 +30,8 @@ TERMS = {'15m': 0.25, '30m': 0.5, '1': 1, '2': 2}
 # Контекст в тысячах токенов, по 1024.
 CONTEXT = 256
 MIN_CONTEXT = 128
-LABEL = re.compile(r'glm-\d+-([a-z0-9]+)(?:-(\d+)k)?')
+# Старые машины помечены glm-…: их тоже считаем своими.
+LABEL = re.compile(r'(?:uncensored|glm)-\d+-([a-z0-9]+)(?:-(\d+)k)?')
 
 
 def size_gb(model):
@@ -154,7 +155,7 @@ def query(model, max_price):
 
 def key():
     if not KEY.exists():
-        sys.exit('Сначала ./glm login')
+        sys.exit('Сначала ./uncensored login')
     return KEY.read_text().strip()
 
 
@@ -333,10 +334,10 @@ def extend(i, r, hours):
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-    print(f'Продлено. Удаление в {time.ctime(deadline)}. Досрочно: ./glm destroy {i}', flush=True)
+    print(f'Продлено. Удаление в {time.ctime(deadline)}. Досрочно: ./uncensored destroy {i}', flush=True)
     # В метке хранится время удаления, от него считается следующее продление.
     try:
-        cli('label', 'instance', i, re.sub(r'^glm-\d+', f'glm-{deadline}', r['label']), token=key())
+        cli('label', 'instance', i, re.sub(r'^(uncensored|glm)-\d+', rf'\1-{deadline}', r['label']), token=key())
     except (RuntimeError, ValueError) as e:
         print(f'Метка машины не обновилась, следующее продление посчитается от старого времени: {e}')
 
@@ -367,7 +368,7 @@ def rent(offer, hours, name, max_price, context=CONTEXT):
             limit = math.ceil(max(row['dph_total'], total / max(1, hours)))
             sys.exit(f"Оффер на месте, но дороже предела ${max_price:g}: ${row['dph_total']:.2f} за час, "
                      f'итог с трафиком ${total:.2f}. Добавь к команде: --max-price {limit}')
-        sys.exit('Оффер исчез или не проходит фильтры. Повтори ./glm offers с теми же параметрами.')
+        sys.exit('Оффер исчез или не проходит фильтры. Повтори ./uncensored offers с теми же параметрами.')
     display([row], hours, model)
     print(f'Время включает загрузку ~{size_gb(model):.0f} ГБ. Итог не гарантирован. По таймеру машина и данные удаляются.')
     if input('Для платной аренды введи номер оффера: ').strip() != str(offer):
@@ -378,7 +379,7 @@ def rent(offer, hours, name, max_price, context=CONTEXT):
     deadline = int(time.time() + hours * 3600)
     script = startup(name, deadline, context)
     print('При потере связи проверь https://cloud.vast.ai/instances/ перед повтором.', flush=True)
-    label = f'glm-{deadline}-{name}-{context}k'
+    label = f'uncensored-{deadline}-{name}-{context}k'
     try:
         result = cli('create', 'instance', offer, '--disk', disk_gb(model), '--image', IMAGE, '--ssh',
                      '--cancel-unavail', '--label', label, '--onstart-cmd', script, token=token)
@@ -391,7 +392,7 @@ def rent(offer, hours, name, max_price, context=CONTEXT):
         if i is None:
             sys.exit(f'Машина {label} не найдена, но могла быть создана. Не повторяй аренду, пока не проверишь '
                      'https://cloud.vast.ai/instances/')
-    print(f'Инстанс {i}. Удаление в {time.ctime(deadline)}. Досрочно: ./glm destroy {i}', flush=True)
+    print(f'Инстанс {i}. Удаление в {time.ctime(deadline)}. Досрочно: ./uncensored destroy {i}', flush=True)
     try:
         start_watch(i, deadline)
     except OSError:
@@ -438,7 +439,7 @@ def wait_ssh(i, r):
         if status == 'running' and port and re.fullmatch(r'[a-zA-Z0-9.-]+\.vast\.ai', host) and ssh_ready(host, int(port)):
             return host, int(port)
         if status in ('exited', 'offline'):
-            sys.exit(f'Машина не работает ({status}). Удали её: ./glm destroy {i}')
+            sys.exit(f'Машина не работает ({status}). Удали её: ./uncensored destroy {i}')
         detail = ((r.get('status_msg') or '').strip().splitlines() or [''])[-1][:80]
         state = {'loading': 'скачивается образ', 'running': 'запускается SSH'}.get(status, status)
         line = f'Машина ещё не готова: {state}. {detail}'.strip()
@@ -489,7 +490,7 @@ def port_number(text):
 
 def opencode_config(name, port, context=CONTEXT):
     model = with_context(name, context)
-    config = json.loads(Path('glm-opencode.json').read_text())
+    config = json.loads(Path('uncensored-opencode.json').read_text())
     provider, = config['provider']
     config['model'] = config['small_model'] = f'{provider}/{name}'
     config['provider'][provider]['options']['baseURL'] = f'http://127.0.0.1:{port}/v1'
@@ -537,8 +538,8 @@ def search(words, limit):
 
 def instructions(i, name):
     print(f"Модель: {MODELS[name]['name']}")
-    print(f'1. Следить за загрузкой: ./glm logs {i}')
-    print(f'2. Когда модель загрузится, открыть туннель: ./glm chat {i}')
+    print(f'1. Следить за загрузкой: ./uncensored logs {i}')
+    print(f'2. Когда модель загрузится, открыть туннель: ./uncensored chat {i}')
     print('   Команда напечатает адрес чата и команду для OpenCode.', flush=True)
 
 
@@ -546,7 +547,7 @@ def connection(name, port, context=CONTEXT):
     config = shlex.quote(str(opencode_config(name, port, context)))
     print(f"Модель: {MODELS[name]['name']}")
     print(f'Чат в браузере: http://127.0.0.1:{port}')
-    print('Страница откроется, когда модель загрузится. Ход загрузки: ./glm logs в другом терминале.')
+    print('Страница откроется, когда модель загрузится. Ход загрузки: ./uncensored logs в другом терминале.')
     print('OpenCode, в другом терминале, в папке нужного проекта:')
     print(f'OPENCODE_CONFIG={config} opencode --standalone')
     print('Не закрывай этот терминал. Ctrl+C закроет только туннель, машина продолжит работать.', flush=True)
@@ -566,7 +567,7 @@ def main():
             cmd.add_argument('term', choices=list(TERMS), nargs='?', default='1',
                              help='срок: 15m, 30m, 1 или 2 часа; по умолчанию 1')
             cmd.add_argument('--model', choices=list(MODELS), default=CATALOG['default'],
-                             help='модель из ./glm models')
+                             help='модель из ./uncensored models')
             cmd.add_argument('--max-price', type=price, default=1, metavar='ДОЛЛАРЫ',
                              help='максимум за час машины, по умолчанию 1')
             cmd.add_argument('--context', type=context_size, default=CONTEXT, metavar='РАЗМЕР',
@@ -621,7 +622,7 @@ def main():
         r = cli('show', 'instance', a.id, token=key())
         label = LABEL.fullmatch(r.get('label') or '')
         if r.get('id') != a.id or not label:
-            sys.exit('Инстанс не найден или создан не через ./glm.')
+            sys.exit('Инстанс не найден или создан не через ./uncensored.')
         if a.cmd == 'how':
             if label[1] not in MODELS:
                 sys.exit(f'Модели {label[1]} больше нет в models.json.')
@@ -644,7 +645,8 @@ def main():
             ssh.extend(['-N', '-L', f'127.0.0.1:{port}:127.0.0.1:{REMOTE_PORT}'])
         ssh.append('root@' + host)
         if a.cmd == 'logs':
-            ssh.append('tail -n 40 -F /tmp/glm.log')
+            # На машинах, арендованных до переименования, журнал называется glm.log.
+            ssh.append('tail -n 40 -F $(ls /tmp/uncensored.log 2>/dev/null || echo /tmp/glm.log)')
         os.execvp('ssh', ssh)
 
 
@@ -655,6 +657,6 @@ if __name__ == '__main__':
         else:
             main()
     except KeyboardInterrupt:
-        sys.exit('\nПрервано. Арендованные машины продолжают работать: ./glm status')
+        sys.exit('\nПрервано. Арендованные машины продолжают работать: ./uncensored status')
     except (RuntimeError, ValueError, KeyError, sp.TimeoutExpired, requests.RequestException) as e:
         sys.exit(f'{e}\nПроверь https://cloud.vast.ai/instances/')

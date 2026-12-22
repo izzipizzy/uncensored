@@ -33,7 +33,7 @@ case ${1:-} in
     found=$(timers)
     [ -n "$found" ] || { echo 'the old timer was not found'; exit 1; }
     [ "$(grep -c onstart <<< "$found")" -le 1 ] || { echo 'the old timer is ambiguous'; exit 1; }
-    setsid nohup bash /root/extend.sh timer "$2" > /tmp/glm-timer.log 2>&1 < /dev/null &
+    setsid nohup bash /root/extend.sh timer "$2" > /tmp/uncensored-timer.log 2>&1 < /dev/null &
     new=$!
     sleep 2
     timers | grep -qx "$new extend" || { kill "$new" 2>/dev/null; echo 'the new timer did not start'; exit 1; }

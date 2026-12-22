@@ -1,6 +1,6 @@
 #!/bin/bash
 set -eu
-exec >>/tmp/glm.log 2>&1
+exec >>/tmp/uncensored.log 2>&1
 deadline=__DEADLINE__
 : "${CONTAINER_ID:?}" "${CONTAINER_API_KEY:?}"
 api_key=$CONTAINER_API_KEY
