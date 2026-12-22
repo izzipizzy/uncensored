@@ -1,5 +1,5 @@
 {
-  "default": "strata",
+  "default": "basalt",
   "models": {
     "qwen27": {
       "name": "Qwen3.8-27B Huihui abliterated",
@@ -95,7 +95,7 @@
     },
     "basalt": {
       "name": "Qwen4-35B-A3B SC117 abliterated, Basalt",
-      "note": "та же модель через Basalt; только RTX 50xx, на машине ещё не проверена",
+      "note": "самая быстрая сборка qwen4; одна карта RTX 50xx от 16 ГБ",
       "repo": "SC117/Qwen4-35B-A3B-abliterated-Basalt",
       "revision": "d058455920332244d3c82aafba8640d805dbbeef",
       "files": [
@@ -116,7 +116,7 @@
         0.35,
         0.9
       ],
-      "search": "compute_cap=1200 num_gpus=1 cuda_vers>=13.0"
+      "search": "compute_cap=1200 cuda_vers>=13.0 gpu_ram>=15"
     },
     "glm": {
       "name": "GLM-5.3 Flash Huihui abliterated",

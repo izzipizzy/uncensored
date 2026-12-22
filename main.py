@@ -99,8 +99,11 @@ def speed_range(row, model):
     bandwidth = row.get('gpu_mem_bw')
     if not bandwidth:
         return 0, 0
+    # Basalt запускается на одной карте, остальные простаивают.
+    cards = 1 if model.get('engine') == 'basalt' else row['num_gpus']
+    memory = row['gpu_total_ram'] * cards / row['num_gpus']
     # Контекст и служебные буферы каждой карты.
-    room = row['gpu_total_ram'] * 1.048576 / 1000 - 1.5 * row['num_gpus'] - model['context_gb']
+    room = memory * 1.048576 / 1000 - 1.5 * cards - model['context_gb']
     on_gpu = min(1, max(0, room / model['gpu_gb']))
     result = []
     # Скорость обычной памяти Vast.ai не сообщает: берём от 15 до 80 ГБ/с.
