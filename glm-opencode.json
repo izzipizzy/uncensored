@@ -1,0 +1,21 @@
+{
+  "model": "vast-glm/glm-5.3-flash",
+  "small_model": "vast-glm/glm-5.3-flash",
+  "provider": {
+    "vast-glm": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Vast.ai via SSH",
+      "options": {
+        "baseURL": "http://127.0.0.1:8080/v1",
+        "apiKey": "local-only"
+      },
+      "models": {
+        "glm-5.3-flash": {
+          "name": "GLM-5.3 Flash Huihui",
+          "tool_call": true,
+          "limit": { "context": 8192, "output": 2048 }
+        }
+      }
+    }
+  }
+}

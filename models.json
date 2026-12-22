@@ -1,0 +1,136 @@
+{
+  "default": "strata",
+  "models": {
+    "qwen27": {
+      "name": "Qwen3.8-27B Huihui abliterated",
+      "note": "универсальная, самая быстрая загрузка",
+      "repo": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+      "revision": "c4b90228246aef7ecc6cb2be9d80575a911a0f3a",
+      "files": [
+        {
+          "path": "Huihui-Qwen3.8-27B-abliterated-UD-Q4_K_XL.gguf",
+          "size": 17378626464
+        },
+        {
+          "path": "mmproj-model-bf16.gguf",
+          "size": 931145888
+        }
+      ],
+      "max_context": 262144,
+      "context_gb": 8.6,
+      "output": 8192,
+      "min_vram_gb": 23,
+      "min_ram_gb": 30,
+      "gpu_gb": 18.3,
+      "active_gb": 17.4,
+      "speed_factor": [
+        0.55,
+        0.9
+      ]
+    },
+    "qwen4": {
+      "name": "Qwen4-35B-A3B SC117 abliterated",
+      "note": "та же модель через llama.cpp, запасной вариант",
+      "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
+      "revision": "f0341d188c5a9b7b1189705216afc071a94646c7",
+      "files": [
+        {
+          "path": "UD-Q4_K_M/Qwen4-35B-A3B-abliterated-UD-Q4_K_M-00001-of-00002.gguf",
+          "size": 23664328800
+        },
+        {
+          "path": "UD-Q4_K_M/Qwen4-35B-A3B-abliterated-UD-Q4_K_M-00002-of-00002.gguf",
+          "size": 11520258240
+        },
+        {
+          "path": "mmproj-BF16.gguf",
+          "size": 902822144
+        }
+      ],
+      "max_context": 1048576,
+      "context_gb": 2.7,
+      "output": 8192,
+      "min_vram_gb": 23,
+      "min_ram_gb": 60,
+      "gpu_gb": 24.6,
+      "active_gb": 3.0,
+      "speed_factor": [
+        0.2,
+        0.55
+      ],
+      "engine": "mtp"
+    },
+    "strata": {
+      "name": "Qwen4-35B-A3B SC117 abliterated, Strata",
+      "note": "та же qwen4, но быстрее; хватает одной карты 16 ГБ",
+      "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
+      "revision": "f0341d188c5a9b7b1189705216afc071a94646c7",
+      "files": [
+        {
+          "path": "UD-Q4_K_XL/Qwen4-35B-A3B-abliterated-UD-Q4_K_XL-00001-of-00002.gguf",
+          "size": 24719106144
+        },
+        {
+          "path": "UD-Q4_K_XL/Qwen4-35B-A3B-abliterated-UD-Q4_K_XL-00002-of-00002.gguf",
+          "size": 11520258240
+        },
+        {
+          "path": "mmproj-BF16.gguf",
+          "size": 902822144
+        }
+      ],
+      "engine": "strata",
+      "max_context": 262144,
+      "context_gb": 1.4,
+      "output": 8192,
+      "min_vram_gb": 15,
+      "min_ram_gb": 45,
+      "extra_disk_gb": 30,
+      "gpu_gb": 14.0,
+      "active_gb": 3.0,
+      "speed_factor": [
+        0.35,
+        0.9
+      ]
+    },
+    "glm": {
+      "name": "GLM-5.3 Flash Huihui abliterated",
+      "note": "самая большая, сильно сжата",
+      "repo": "huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF",
+      "revision": "c43a994637c10f5c376b7a471b3afc7663f80b9b",
+      "files": [
+        {
+          "path": "UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf",
+          "size": 9430112
+        },
+        {
+          "path": "UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00002-of-00004.gguf",
+          "size": 49896298208
+        },
+        {
+          "path": "UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00003-of-00004.gguf",
+          "size": 49248507968
+        },
+        {
+          "path": "UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00004-of-00004.gguf",
+          "size": 2690716128
+        },
+        {
+          "path": "mmproj-model-bf16.gguf",
+          "size": 1164010176
+        }
+      ],
+      "max_context": 1048576,
+      "context_gb": 7.0,
+      "output": 2048,
+      "min_vram_gb": 23,
+      "min_ram_gb": 125,
+      "gpu_gb": 103.0,
+      "active_gb": 5.7,
+      "speed_factor": [
+        0.2,
+        0.5
+      ]
+    }
+  }
+}
