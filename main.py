@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import socket
 import subprocess as sp
 import sys
@@ -273,6 +274,73 @@ def watch(i, deadline):
     sys.exit('Не удалось подтвердить удаление!')
 
 
+def start_watch(i, deadline):
+    with (PRIVATE / f'{i}.log').open('a') as log:
+        return sp.Popen([sys.executable, 'main.py', '_watch', str(i), str(deadline)],
+                        start_new_session=True, stdin=sp.DEVNULL, stdout=log, stderr=log)
+
+
+def watchers(i):
+    """Номера процессов локального таймера этой машины."""
+    found = []
+    for line in sp.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True, check=True).stdout.splitlines():
+        pid, _, command = line.strip().partition(' ')
+        if re.search(rf' main\.py _watch {i} \d+$', command):
+            found.append(int(pid))
+    return found
+
+
+def extend(i, r, hours):
+    """Новые таймеры запускаются до остановки старых: машина не остаётся без автоудаления."""
+    old = int(r['label'].split('-')[1])
+    deadline = old + int(hours * 3600)
+    if old - time.time() < 60:
+        sys.exit('До удаления меньше минуты, продлить уже нельзя.')
+    if r.get('end_date') and deadline > r['end_date']:
+        sys.exit(f"Владелец сдаёт машину только до {time.ctime(r['end_date'])}. Укажи срок меньше.")
+    print(f'Сейчас удаление в {time.ctime(old)}, станет в {time.ctime(deadline)}.')
+    print(f"Продление на {term(hours)}: ${r['dph_total'] * hours:.2f} без трафика.")
+    before = watchers(i)
+    if not before:
+        print('На этом компьютере таймера нет. Если машина арендована с другого, его таймер удалит её в старое время.')
+    if input(f'Для платного продления введи {i}: ').strip() != str(i):
+        sys.exit('Отменено.')
+    host, port = wait_ssh(i, r)
+
+    def remote(command, text=None):
+        result = sp.run(['ssh', '-a', '-p', str(port), '-o', 'ConnectTimeout=15', 'root@' + host, command],
+                        input=text, stdout=sp.PIPE, text=True, timeout=90)
+        lines = result.stdout.strip().splitlines()
+        return result.returncode, lines[-1] if lines else 'нет ответа по SSH'
+
+    unchanged = f'Не продлено, удаление по-прежнему в {time.ctime(old)}.'
+    # Новый файл, а не запись поверх: старый может исполняться прямо сейчас.
+    code, answer = remote('cat > /root/extend.new && mv /root/extend.new /root/extend.sh && '
+                          f'bash /root/extend.sh start {deadline}', Path('extend.sh').read_text())
+    started = re.fullmatch(r'timer (\d+)', answer)
+    if code or not started:
+        sys.exit(f'{unchanged} Машина ответила: {answer}')
+    local = start_watch(i, deadline)
+    time.sleep(1)
+    if local.poll() is not None:
+        sys.exit(f'{unchanged} Не запустился таймер на этом компьютере.')
+    code, answer = remote(f'bash /root/extend.sh drop {started[1]}')
+    if code or answer != 'dropped':
+        sys.exit(f'Старый таймер на машине, возможно, остался: считай, что удаление в {time.ctime(old)}. '
+                 f'Повтори команду. Машина ответила: {answer}')
+    for pid in before:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    print(f'Продлено. Удаление в {time.ctime(deadline)}. Досрочно: ./glm destroy {i}', flush=True)
+    # В метке хранится время удаления, от него считается следующее продление.
+    try:
+        cli('label', 'instance', i, re.sub(r'^glm-\d+', f'glm-{deadline}', r['label']), token=key())
+    except (RuntimeError, ValueError) as e:
+        print(f'Метка машины не обновилась, следующее продление посчитается от старого времени: {e}')
+
+
 def find_created(label, token):
     # Ответ на создание потерян, но машина могла появиться. Ищем по метке.
     for attempt in range(6):
@@ -325,9 +393,7 @@ def rent(offer, hours, name, max_price, context=CONTEXT):
                      'https://cloud.vast.ai/instances/')
     print(f'Инстанс {i}. Удаление в {time.ctime(deadline)}. Досрочно: ./glm destroy {i}', flush=True)
     try:
-        with (PRIVATE / f'{i}.log').open('a') as log:
-            sp.Popen([sys.executable, 'main.py', '_watch', str(i), str(deadline)],
-                     start_new_session=True, stdin=sp.DEVNULL, stdout=log, stderr=log)
+        start_watch(i, deadline)
     except OSError:
         print('Не запустился резервный таймер. Удаляю машину.')
         destroy(i)
@@ -490,10 +556,12 @@ def main():
     PRIVATE.mkdir(mode=0o700, exist_ok=True)
     p = argparse.ArgumentParser(description='Vast.ai · модели без цензуры на срок от 15 минут до 2 часов')
     sub = p.add_subparsers(dest='cmd', required=True)
-    for name in ['login', 'models', 'search', 'status', 'offers', 'rent', 'logs', 'chat', 'how', 'destroy']:
+    for name in ['login', 'models', 'search', 'status', 'offers', 'rent', 'logs', 'chat', 'how', 'extend', 'destroy']:
         cmd = sub.add_parser(name)
-        if name in ['rent', 'logs', 'chat', 'how', 'destroy']:
+        if name in ['rent', 'logs', 'chat', 'how', 'extend', 'destroy']:
             cmd.add_argument('id', type=int, help='ID оффера' if name == 'rent' else 'ID инстанса')
+        if name == 'extend':
+            cmd.add_argument('term', choices=list(TERMS), help='на сколько продлить: 15m, 30m, 1 или 2 часа')
         if name in ['offers', 'rent']:
             cmd.add_argument('term', choices=list(TERMS), nargs='?', default='1',
                              help='срок: 15m, 30m, 1 или 2 часа; по умолчанию 1')
@@ -558,6 +626,9 @@ def main():
             if label[1] not in MODELS:
                 sys.exit(f'Модели {label[1]} больше нет в models.json.')
             instructions(a.id, label[1])
+            return
+        if a.cmd == 'extend':
+            extend(a.id, r, TERMS[a.term])
             return
         if a.cmd == 'destroy':
             if input(f'Удалить машину и все данные? Введи {a.id}: ').strip() == str(a.id):
