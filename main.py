@@ -140,9 +140,10 @@ def gpu_names(text):
         return re.sub(r'[^a-z0-9]|nvidia|geforce|rtx|cmp', '', name.lower())
     if not re.fullmatch(r'[A-Za-z0-9 _-]+', text) or not short(text):
         raise argparse.ArgumentTypeError('укажи видеокарту, например "5070 ti" или 5090')
-    exact = [g for g in GPUS if short(g) == short(text)]
-    # Неполное имя вроде a100 означает все его варианты, но 5070 — это не 5070 Ti.
-    return exact or [g for g in GPUS if short(g.rsplit(' ', 1)[0]) == short(text)] or [' '.join(
+    want = short(text)
+    # Имя означает всю семью: 5060 — это и 5060 Ti, a100 — оба варианта. Но 507 — не 5070: после имени не цифра.
+    family = [g for g in GPUS if short(g).startswith(want) and not short(g)[len(want):len(want) + 1].isdigit()]
+    return family or [' '.join(
         {'rtx': 'RTX', 'ti': 'Ti'}.get(w.lower(), w) for w in text.replace('_', ' ').split())]
 
 
