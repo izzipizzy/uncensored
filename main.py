@@ -357,9 +357,13 @@ def find_created(label, token):
     return None
 
 
-def rent(offer, hours, name, max_price, context=CONTEXT):
-    token = key()
+def rent(offer, hours, name, max_price, context=CONTEXT, parallel=1):
     model = with_context(name, context)
+    # Strata runs the catalog's Qwen model on NVIDIA, where it supports up to 16 slots.
+    parallel_limit = {'strata': 16, 'basalt': 64}.get(model.get('engine'), 256)
+    if not 1 <= parallel <= parallel_limit:
+        sys.exit(f'Для {name} укажи --parallel от 1 до {parallel_limit}.')
+    token = key()
     row = next((r for r in offers(hours, model, max_price, offer=offer) if r['id'] == offer), None)
     if not row:
         # Самая частая причина отказа — предел цены, а не пропавший оффер.
@@ -378,7 +382,7 @@ def rent(offer, hours, name, max_price, context=CONTEXT):
     if not fresh or estimate(fresh, hours, model) > estimate(row, hours, model):
         sys.exit('Цена выросла или оффер недоступен. Повтори поиск.')
     deadline = int(time.time() + hours * 3600)
-    script = startup(name, deadline, context)
+    script = startup(name, deadline, context, parallel)
     print('При потере связи проверь https://cloud.vast.ai/instances/ перед повтором.', flush=True)
     label = f'uncensored-{deadline}-{name}-{context}k'
     try:
@@ -403,7 +407,7 @@ def rent(offer, hours, name, max_price, context=CONTEXT):
     instructions(i, name)
 
 
-def startup(name, deadline, context=CONTEXT):
+def startup(name, deadline, context=CONTEXT, parallel=1):
     model = with_context(name, context)
     # Эти значения попадают в shell-скрипт на оплаченной машине.
     for text in [model['repo'], model['revision'], *(f['path'] for f in model['files'])]:
@@ -415,6 +419,7 @@ def startup(name, deadline, context=CONTEXT):
         '__BASE__': f"https://huggingface.co/{model['repo']}/resolve/{model['revision']}",
         '__FILES__': '\n'.join(f"{f['size']} {f['path']}" for f in model['files']),
         '__CONTEXT__': model['context'],
+        '__PARALLEL__': parallel,
         '__ALIAS__': name,
         '__PORT__': REMOTE_PORT,
         '__ENGINE__': model.get('engine', 'llama'),
@@ -580,6 +585,9 @@ def main():
                              help='только эта видеокарта, например "5070 ti" или 5090; по умолчанию любая')
             cmd.add_argument('--pcie', type=bandwidth, metavar='ГБ/С',
                              help='обмен видеокарты с обычной памятью не медленнее, например 40; по умолчанию любой')
+        if name == 'rent':
+            cmd.add_argument('--parallel', type=int, default=1, metavar='N',
+                             help='запрошенное число одновременных запросов, по умолчанию 1')
         if name == 'chat':
             cmd.add_argument('--port', type=port_number, help=f'порт на этом компьютере, иначе первый свободный от {PORT}')
         if name == 'search':
@@ -612,7 +620,7 @@ def main():
         print('Обмен — ГБ/с между видеокартой и обычной памятью. Важен, если модель не помещается в видеопамять.')
     elif a.cmd == 'rent':
         check_term(a.model, TERMS[a.term])
-        rent(a.id, TERMS[a.term], a.model, a.max_price, a.context)
+        rent(a.id, TERMS[a.term], a.model, a.max_price, a.context, a.parallel)
     elif a.cmd == 'status':
         rows = cli('show', 'instances', token=key())
         for r in rows:

@@ -83,7 +83,7 @@ if [ "__ENGINE__" = strata ]; then
   echo "$(date -u) Starting Strata"
   # The launcher downloads its engine, prepares the model and returns once the server answers.
   if "$strata" launch --family qwen4-35b-a3b --model UD-Q4_K_XL --model-path /workspace/weights --custom-label __ALIAS__ \
-      --context __CONTEXT__ --vision on --parallel 1 --drafting mtp --access local --port __PORT__ --no-api-key --yes --no-tui; then
+      --context __CONTEXT__ --vision on --parallel __PARALLEL__ --drafting mtp --access local --port __PORT__ --no-api-key --yes --no-tui; then
     echo "$(date -u) Strata is ready"
   else
     echo "$(date -u) Strata did not start. The machine is still paid for: destroy it or wait for the timer."
@@ -111,7 +111,7 @@ if [ "__ENGINE__" = basalt ]; then
   (until curl -s -m 5 http://127.0.0.1:__PORT__/health | grep -Eq '"loaded": *true'; do sleep 2; done; echo "$(date -u) Basalt is ready") &
   waiter=$!
   echo "$(date -u) Starting Basalt"
-  serve() { bin/basalt serve --model "/workspace/weights/$first" --alias __ALIAS__ --host 127.0.0.1 --port __PORT__ --gpu 0 --max-context __CONTEXT__ --kv int8 --vision dynamic "$@"; }
+  serve() { bin/basalt serve --model "/workspace/weights/$first" --alias __ALIAS__ --host 127.0.0.1 --port __PORT__ --gpu 0 --max-context __CONTEXT__ --max-running __PARALLEL__ --kv int8 --vision dynamic "$@"; }
   # Locking the n-gram table in RAM is faster but a container may forbid it.
   serve --ple-io ram || { echo "$(date -u) Stopped. Trying without the table in RAM."; serve --ple-io direct; } || true
   kill "$waiter" 2>/dev/null || true
@@ -120,7 +120,12 @@ if [ "__ENGINE__" = basalt ]; then
 fi
 # Vast.ai replaces LD_LIBRARY_PATH, and the server then cannot find its own libraries in /app.
 export LD_LIBRARY_PATH="/app${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-serve() { /app/llama-server -m "$first" ${mmproj:+--mmproj "$mmproj"} --host 127.0.0.1 --port __PORT__ --fit on -c __CONTEXT__ -np 1 --alias __ALIAS__ "$@"; }
+context_args=()
+# Share the context across slots so one request can still use the full context when alone.
+if [ __PARALLEL__ -gt 1 ]; then
+  context_args+=(--kv-unified)
+fi
+serve() { /app/llama-server -m "$first" ${mmproj:+--mmproj "$mmproj"} --host 127.0.0.1 --port __PORT__ --fit on -c __CONTEXT__ -np __PARALLEL__ "${context_args[@]}" --alias __ALIAS__ "$@"; }
 if [ "__ENGINE__" = mtp ]; then
   # The model drafts its own next tokens. If that does not start or fit, serve without it.
   serve --spec-type draft-mtp --spec-draft-n-max 2 && exit
