@@ -29,7 +29,8 @@ EXCLUDED = ('CN',)
 TERMS = {'15m': 0.25, '30m': 0.5, '1': 1, '2': 2}
 # Контекст в тысячах токенов, по 1024.
 CONTEXT = 256
-MIN_CONTEXT = 128
+MIN_CONTEXT = 32
+LEGACY_CONTEXT = 128
 # Старые машины помечены glm-…: их тоже считаем своими.
 LABEL = re.compile(r'(?:uncensored|glm)-\d+-([a-z0-9]+)(?:-(\d+)k)?')
 
@@ -71,7 +72,7 @@ def context_size(text):
     match = re.fullmatch(r'(\d+)([km])', text.lower())
     size = int(match[1]) * (1024 if match[2] == 'm' else 1) if match else 0
     if size < MIN_CONTEXT:
-        raise argparse.ArgumentTypeError(f'нужно от {MIN_CONTEXT}k, например 512k или 1m')
+        raise argparse.ArgumentTypeError(f'нужно от {MIN_CONTEXT}k, например 32k или 128k')
     return size
 
 
@@ -572,7 +573,7 @@ def main():
             cmd.add_argument('--max-price', type=price, default=1, metavar='ДОЛЛАРЫ',
                              help='максимум за час машины, по умолчанию 1')
             cmd.add_argument('--context', type=context_size, default=CONTEXT, metavar='РАЗМЕР',
-                             help=f'контекст от {MIN_CONTEXT}k, например 512k или 1m; по умолчанию {CONTEXT}k')
+                             help=f'контекст от {MIN_CONTEXT}k, например 32k или 128k; по умолчанию {CONTEXT}k')
         if name == 'offers':
             cmd.add_argument('--sort', choices=['speed', 'price', 'vram'], default='speed',
                              help='сверху: быстрые, дешёвые с трафиком или с большей видеопамятью; по умолчанию speed')
@@ -642,7 +643,7 @@ def main():
             if label[1] not in MODELS:
                 sys.exit(f'Модели {label[1]} больше нет в models.json.')
             port = local_port(a.port)
-            connection(label[1], port, int(label[2] or MIN_CONTEXT))
+            connection(label[1], port, int(label[2] or LEGACY_CONTEXT))
             ssh.extend(['-N', '-L', f'127.0.0.1:{port}:127.0.0.1:{REMOTE_PORT}'])
         ssh.append('root@' + host)
         if a.cmd == 'logs':
